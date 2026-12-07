@@ -495,8 +495,7 @@ action("resize",() => {
   if (crop) throw Error("请先应用裁剪，或取消选区");
   const w=num("w",1,4096), h=num("h",1,4096);
   if (w===sel.b.width && h===sel.b.height) return;
-  const b=bitmap(w,h);
-  context(b).drawImage(sel.b,0,0,w,h);
+const b = renderAtSize(sel.b, w, h);
   remember(sel,false); sel.b=b; refresh();
 });
 action("cancelCrop",() => { crop=null; overlay() });
@@ -599,7 +598,8 @@ view.onlostpointercapture=view.onpointercancel=e => {
 };
 
 action("export",async () => {
-  const ext=$("format").value, mime="image/"+ext;
+ const ext = view.dataset.preset === "stompgame" ? "png" : $("format").value;
+const mime = "image/" + ext;
   const out=bitmap(view.width,view.height), c=context(out);
   compose(c);
   if (ext==="jpeg") {
@@ -647,6 +647,34 @@ replaceInput.hidden = true;
 
 replaceRow.append(replaceButton, replaceInput);
 propertyPanel.querySelector("h2").after(replaceRow);
+const samplingLabel = document.createElement("label");
+samplingLabel.textContent = "素材缩放 ";
+
+const sampling = document.createElement("select");
+sampling.add(new Option("高清插画 · 平滑缩小", "smooth"));
+sampling.add(new Option("像素画 · 保留硬边", "pixel"));
+samplingLabel.append(sampling);
+replaceRow.after(samplingLabel);
+
+function renderAtSize(source, width, height) {
+  const sourceWidth = source.naturalWidth || source.width;
+  const sourceHeight = source.naturalHeight || source.height;
+  const output = bitmap(width, height);
+  const c = output.getContext("2d");
+
+  if (sourceWidth === width && sourceHeight === height) {
+    // 同尺寸直接绘制，不经过缩放。
+    c.drawImage(source, 0, 0);
+    return output;
+  }
+
+  c.imageSmoothingEnabled = sampling.value === "smooth";
+  if (c.imageSmoothingEnabled && "imageSmoothingQuality" in c) {
+    c.imageSmoothingQuality = "high";
+  }
+  c.drawImage(source, 0, 0, width, height);
+  return output;
+}
 
 let replaceTarget = null;
 let replaceRequest = 0;
@@ -670,8 +698,8 @@ replaceInput.onchange = async () => {
     const img = await load(file);
     if (version !== generation || request !== replaceRequest || !layers.includes(target)) return;
 
-    const b = bitmap(target.b.width, target.b.height);
-    context(b).drawImage(img, 0, 0, b.width, b.height);
+const b = renderAtSize(img, target.b.width, target.b.height);
+
 
     remember(target, false);
     // 保留原图层名称，便于反复替换「头发」「衣服」等部件。
@@ -897,11 +925,21 @@ zoom();
   compact.addEventListener("change", placeButton);
   placeButton();
 
-  function lockCanvas(locked) {
-    for (const id of ["cw", "ch", "canvasSize", "base", "color", "addBg"]) {
-      $(id).disabled = locked;
-    }
+function lockCanvas(locked) {
+  for (const id of ["cw", "ch", "canvasSize", "base", "color", "addBg"]) {
+    $(id).disabled = locked;
   }
+
+  // 载入 StompGame 预设时锁定 PNG，新建普通画布时恢复格式选择。
+  if (locked) {
+    view.dataset.preset = "stompgame";
+    $("format").value = "png";
+  } else {
+    delete view.dataset.preset;
+  }
+  $("format").disabled = locked;
+}
+
 
   // 用原编辑器的「新建画布」退出预设，取消新建时继续保留预设。
   const normalNew = $("newDoc").onclick;
