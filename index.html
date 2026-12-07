@@ -1,0 +1,1036 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>角色贴图工作台</title>
+<style>
+* { box-sizing: border-box }
+:root {
+  font: 15px/1.45 system-ui, "Microsoft YaHei", sans-serif;
+  color: #29352e;
+  background: #f7f8f5;
+  accent-color: #32644c;
+}
+body { margin: 0 }
+.app { height: 100vh; height: 100dvh; display: flex; flex-direction: column }
+header, .bar, .row { display: flex; align-items: center; gap: 8px }
+header {
+  padding: 10px 18px; border-bottom: 1px solid #d5dad3;
+  background: #fff; justify-content: space-between;
+}
+h1 { font-size: 17px; margin: 0 }
+button, select, input {
+  font: inherit; color: inherit; border: 1px solid #c8d0c8;
+  border-radius: 7px; padding: 6px 9px; background: #fff;
+  min-height: 36px;
+}
+button, select { cursor: pointer }
+button:focus-visible, select:focus-visible, input:focus-visible {
+  outline: 3px solid #85b599; outline-offset: 1px;
+}
+button:hover:enabled { background: #eff4ef }
+button.on, button.primary, button.on:hover, button.primary:hover {
+  background: #305f48; border-color: #305f48; color: #fff;
+}
+button:disabled, input:disabled { opacity: .48; cursor: default }
+main {
+  display: grid; grid-template-columns: minmax(0,1fr) 310px;
+  min-height: 0; flex: 1;
+}
+.work { display: flex; flex-direction: column; min-width: 0; min-height: 0 }
+.bar {
+  padding: 7px 10px; overflow-x: auto; flex: none; background: #fafbf9;
+  border-bottom: 1px solid #d5dad3;
+}
+.bar > * { flex: none }
+.stage { flex: 1; min-height: 0; overflow: auto; background: #dce1dc }
+.mat {
+  min-width: 100%; min-height: 100%; width: max-content; height: max-content;
+  display: grid; place-items: center; padding: 24px;
+}
+.sheet {
+  position: relative; line-height: 0; box-shadow: 0 2px 12px #253b3024;
+  background: repeating-conic-gradient(#dedfdb 0 25%,#fff 0 50%) 0 0/16px 16px;
+}
+canvas { display: block; image-rendering: pixelated; touch-action: none }
+#outline {
+  position: absolute; pointer-events: none; border: 1px dashed #144dcb;
+  box-shadow: inset 0 0 0 1px #fff9;
+}
+#status {
+  padding: 6px 12px; font-size: 12px; min-height: 30px;
+  color: #46564a; border-top: 1px solid #ccd3cb;
+}
+aside { min-height: 0; overflow: auto; border-left: 1px solid #ccd3cb; background: #fff }
+section, details { padding: 14px; border-bottom: 1px solid #e1e5df }
+h2, summary { font-size: 15px; font-weight: 650; margin: 0 0 9px }
+summary { cursor: pointer; margin: 0 }
+.row { flex-wrap: wrap; margin-top: 8px }
+header .row { margin: 0; flex-wrap: nowrap }
+label { font-size: 13px }
+input[type=number] { width: 79px }
+input[type=color] { width: 40px; padding: 3px; vertical-align: middle }
+input[type=checkbox] { min-height: auto; vertical-align: middle }
+#list { display: grid; gap: 5px; margin-top: 9px; max-height: 200px; overflow: auto }
+#list button { text-align: left; overflow-wrap: anywhere }
+[hidden] { display: none !important }
+@media (max-width: 760px) {
+  header { padding: 5px 10px }
+  h1 { font-size: 15px }
+  main { grid-template-columns: 1fr; grid-template-rows: minmax(0,54%) minmax(0,46%) }
+  aside { border-left: 0; border-top: 1px solid #bdc7be; padding-bottom: env(safe-area-inset-bottom) }
+  button, select, input { min-height: 42px; font-size: 16px }
+  .bar { gap: 5px; padding: 4px 6px }
+  .bar button { padding: 5px 8px }
+  section, details { padding: 10px 12px }
+  .mat { padding: 12px }
+}
+/* 图层缩略图也显示透明区域，方便识别浅色角色。 */
+#list .layer-card {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+.layer-thumb {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 48px;
+  height: 48px;
+  overflow: hidden;
+  border: 1px solid #b9c3ba;
+  border-radius: 5px;
+  background: repeating-conic-gradient(#dce1dc 0 25%, #fff 0 50%) 0 0 / 10px 10px;
+}
+.layer-thumb canvas { max-width: 100%; max-height: 100%; touch-action: auto }
+.layer-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mobile-tabs { display: none }
+
+@media (max-width: 760px), (max-height: 520px) and (pointer: coarse) {
+  main {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+  .work { flex: 1; min-height: 0 }
+  .bar {
+    display: flex;
+    gap: 4px;
+    padding: 4px 8px;
+    overflow-x: auto;
+  }
+  .bar button, .bar select { min-height: 44px; font-size: 14px }
+  aside {
+    flex: none;
+    height: min(33dvh, 244px);
+    min-height: 0;
+    overflow: auto;
+    border-left: none;
+    border-top: 1px solid #bcc9be;
+    background: #fff;
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  .mobile-tabs {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    display: flex;
+    gap: 6px;
+    padding: 4px 10px;
+    background: #fff;
+    border-bottom: 1px solid #e1e6e1;
+  }
+  .mobile-tabs button { flex: 1; min-height: 44px; font-size: 14px }
+  aside > [data-panel] { display: none }
+  aside > [data-panel].current-panel:not([hidden]) { display: block }
+  aside section, aside details { padding: 7px 10px; border: 0 }
+  aside section > h2, aside details > summary { display: none }
+  #list {
+    display: flex;
+    gap: 8px;
+    overflow-x: auto;
+    max-height: none;
+    margin: 0;
+    padding: 1px 0 4px;
+  }
+  #list .layer-card {
+    flex: 0 0 98px;
+    flex-direction: column;
+    gap: 3px;
+    padding: 5px;
+  }
+  .layer-thumb { width: 60px; height: 60px }
+  .layer-name { width: 100%; text-align: center; font-size: 12px }
+  aside .row { margin-top: 5px }
+  aside button { min-height: 44px }
+  #status { min-height: 22px; padding: 2px 10px }
+}
+
+/* 手机横屏时，把图层放到右边，给画布留出垂直空间。 */
+@media (orientation: landscape) and (max-height: 520px) and (pointer: coarse) {
+  main { display: grid; grid-template-columns: minmax(0, 1fr) 260px; grid-template-rows: 1fr }
+  aside { height: auto; border-top: 0; border-left: 1px solid #bcc9be }
+}
+</style>
+</head>
+<body>
+<div class="app">
+<header>
+  <h1>角色贴图工作台</h1>
+  <div class="row">
+    <select id="format" aria-label="导出格式">
+      <option value="png">PNG</option><option value="jpeg">JPG</option><option value="webp">WebP</option>
+    </select>
+    <button id="export" class="primary">导出</button>
+  </div>
+</header>
+<main>
+  <div class="work">
+    <div class="bar" aria-label="画布工具">
+      <button data-tool="move">移动</button><button data-tool="pan">平移</button>
+      <button data-tool="erase">橡皮擦</button><button data-tool="crop">裁剪</button>
+      <button data-tool="cut">抠图</button>
+      <select id="zoom" aria-label="预览倍率">
+        <option value="fit">适应窗口</option><option value=".5">50%</option>
+        <option value="1">100%</option><option value="2">200%</option>
+        <option value="4">400%</option><option value="8">800%</option>
+        <option value="16">1600%</option>
+      </select>
+    </div>
+    <div class="stage" id="stage"><div class="mat"><div class="sheet">
+      <canvas id="canvas" width="128" height="128"></canvas><div id="outline" hidden></div>
+    </div></div></div>
+    <div id="status" role="status"></div>
+  </div>
+
+  <aside>
+    <section id="options" hidden>
+      <h2 id="toolTitle"></h2>
+      <div id="eraseOptions" hidden><label>方形笔刷边长
+        <input id="brush" type="number" value="3" min="1" max="256"> px</label></div>
+      <div id="cutOptions" hidden><label>颜色容差
+        <input id="tol" type="number" value="24" min="0" max="255"></label></div>
+      <div id="cropOptions" hidden>
+        <span id="cropSize">在图上拖出要保留的区域</span>
+        <div class="row"><button id="applyCrop" class="primary">应用裁剪</button>
+        <button id="cancelCrop">取消选区</button></div>
+      </div>
+    </section>
+    <section>
+      <h2>图层</h2>
+      <div class="row"><button id="add">＋ 图片</button><button id="addBg">导入背景图</button></div>
+      <input id="files" type="file" accept="image/*" multiple hidden>
+      <input id="bgFile" type="file" accept="image/*" hidden>
+      <div id="list"></div>
+      <div class="row">
+        <button id="up">上移</button><button id="down">下移</button>
+        <button id="del">删除</button><button id="undo">撤销像素修改</button>
+      </div>
+    </section>
+    <section>
+      <h2>图层属性</h2>
+      <div class="row">
+        <label>X <input id="x" type="number" step="1"></label>
+        <label>Y <input id="y" type="number" step="1"></label>
+      </div>
+      <div class="row">
+        <label>宽 <input id="w" type="number" min="1" max="4096"></label>
+        <label>高 <input id="h" type="number" min="1" max="4096"></label>
+      </div>
+      <div class="row">
+        <label><input id="lock" type="checkbox" checked> 锁定比例</label>
+        <button id="resize">应用分辨率</button>
+      </div>
+    </section>
+    <details>
+      <summary>画布与底色</summary>
+      <div class="row">
+        <label>宽 <input id="cw" type="number" value="128" min="1" max="4096"></label>
+        <label>高 <input id="ch" type="number" value="128" min="1" max="4096"></label>
+      </div>
+      <div class="row"><button id="canvasSize">修改尺寸</button><button id="newDoc">新建画布</button></div>
+      <div class="row"><label>底色
+        <select id="base"><option value="clear">透明</option><option value="color">纯色</option></select>
+      </label><input id="color" type="color" value="#ffffff" aria-label="画布底色"></div>
+    </details>
+  </aside>
+</main>
+</div>
+
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const view = $("canvas"), stage = $("stage");
+const layers = [];
+let sel = null, tool = "move", crop = null, stroke = null, undo = null;
+let scale = 1, generation = 0, bgRequest = 0;
+
+function bitmap(w,h) {
+  const b = document.createElement("canvas");
+  b.width = w; b.height = h;
+  return b;
+}
+function context(b) {
+  const c = b.getContext("2d", {willReadFrequently:true});
+  c.imageSmoothingEnabled = false;
+  return c;
+}
+function num(id,min,max) {
+  const n = $(id).valueAsNumber;
+  if (!Number.isSafeInteger(n) || n < min || n > max) {
+    $(id).focus();
+    throw Error(`请输入 ${min} 至 ${max} 的整数`);
+  }
+  return n;
+}
+function action(id,fn) {
+  $(id).onclick = async () => {
+    try { await fn() } catch(e) { $("status").textContent = e.message }
+  };
+}
+function compose(c) {
+  c.clearRect(0,0,view.width,view.height);
+  if ($("base").value === "color") {
+    c.fillStyle = $("color").value;
+    c.fillRect(0,0,view.width,view.height);
+  }
+  for (const l of layers) c.drawImage(l.b,l.x,l.y);
+}
+function overlay() {
+  const el = $("outline");
+  el.hidden = !crop;
+  if (crop) {
+    Object.assign(el.style,{
+      left:(sel.x+crop.x)*scale+"px", top:(sel.y+crop.y)*scale+"px",
+      width:crop.w*scale+"px", height:crop.h*scale+"px"
+    });
+  }
+  $("cropSize").textContent = crop ? `保留 ${crop.w} × ${crop.h} px` : "在图上拖出要保留的区域";
+  $("applyCrop").disabled = $("cancelCrop").disabled = !crop;
+}
+function draw() { compose(context(view)); overlay() }
+function zoom() {
+  scale = $("zoom").value === "fit"
+    ? Math.max(.01, Math.min(8,(stage.clientWidth-48)/view.width,(stage.clientHeight-48)/view.height))
+    : Number($("zoom").value);
+  view.style.width = view.width*scale+"px";
+  view.style.height = view.height*scale+"px";
+  overlay();
+}
+function select(l) { sel = l; crop = null; refresh() }
+function refresh() {
+  $("list").replaceChildren();
+  for (const l of [...layers].reverse()) {
+    const b = document.createElement("button");
+    b.textContent = (l.bg ? "背景 · " : "") + l.name;
+    b.classList.toggle("on", l === sel);
+    b.setAttribute("aria-pressed", l === sel);
+    b.onclick = () => select(l);
+    $("list").append(b);
+  }
+  const i = layers.indexOf(sel);
+  $("up").disabled = !sel || sel.bg || i === layers.length-1;
+  $("down").disabled = !sel || sel.bg || i <= 0 || layers[i-1].bg;
+  for (const id of ["x","y","w","h","resize","del"]) $(id).disabled = !sel;
+  $("undo").disabled = !undo;
+  $("x").value = sel?.x ?? ""; $("y").value = sel?.y ?? "";
+  $("w").value = sel?.b.width ?? ""; $("h").value = sel?.b.height ?? "";
+  $("status").textContent = `${view.width} × ${view.height} px　·　${sel ? "选中："+sel.name : "请导入图片或背景图"}`;
+  draw();
+}
+function setTool(t) {
+  crop = null; tool = t;
+  document.querySelectorAll("[data-tool]").forEach(b => {
+    b.classList.toggle("on",b.dataset.tool === t);
+    b.setAttribute("aria-pressed",b.dataset.tool === t);
+  });
+  const titles = {erase:"橡皮擦",cut:"连通区域抠图",crop:"裁剪图层"};
+  $("options").hidden = !titles[t];
+  $("toolTitle").textContent = titles[t] || "";
+  for (const name of ["erase","cut","crop"]) $(name+"Options").hidden = name !== t;
+  view.style.cursor = t === "pan" ? "grab" : t === "move" ? "move" : "crosshair";
+  overlay();
+}
+document.querySelectorAll("[data-tool]").forEach(b => b.onclick = () => setTool(b.dataset.tool));
+$("zoom").onchange = zoom;
+new ResizeObserver(zoom).observe(stage);
+$("base").onchange = draw;
+$("color").oninput = () => { $("base").value="color"; draw() };
+
+function load(file) {
+  return new Promise((resolve,reject) => {
+    const url = URL.createObjectURL(file), img = new Image();
+    img.onload = () => { URL.revokeObjectURL(url); resolve(img) };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(Error("无法读取 "+file.name)) };
+    img.src = url;
+  });
+}
+async function importFiles(input, isBg) {
+  const files = Array.from(input.files);
+  input.value = "";
+  if (!files.length) return;
+
+  const version = generation;
+  const request = isBg ? ++bgRequest : 0;
+  const errors = [];
+
+  for (const file of files) {
+    try {
+      const img = await load(file);
+      if (version !== generation || (isBg && request !== bgRequest)) return;
+
+      const w = img.naturalWidth;
+      const h = img.naturalHeight;
+
+      // 沿用编辑器的尺寸上限。超出时提示，不对原图静默降采样。
+      if (!w || !h || w > 4096 || h > 4096) {
+        throw Error(`${file.name} 的尺寸为 ${w} × ${h}，当前支持的最大边长为 4096 px`);
+      }
+
+      const b = bitmap(w, h);
+      context(b).drawImage(img, 0, 0);
+      const layer = { name: file.name, b, x: 0, y: 0, bg: isBg };
+
+      if (isBg) {
+        const previous = layers[0];
+        if (previous?.bg) {
+          if (undo?.layer === previous) undo = null;
+          layers.shift();
+        }
+        layers.unshift(layer);
+
+        // 导入背景时使用原始尺寸，预览缩放独立于画布分辨率。
+        view.width = w;
+        view.height = h;
+        $("cw").value = w;
+        $("ch").value = h;
+        $("zoom").value = "fit";
+        crop = null;
+        zoom();
+      } else {
+        layers.push(layer);
+      }
+
+      select(layer);
+    } catch (error) {
+      errors.push(error.message);
+    }
+  }
+
+  if (errors.length) $("status").textContent = errors.join("；");
+}
+
+action("add",() => $("files").click());
+action("addBg",() => {
+  if (!layers[0]?.bg || confirm("替换当前背景图片？")) $("bgFile").click();
+});
+$("files").onchange = () => importFiles($("files"),false);
+$("bgFile").onchange = () => importFiles($("bgFile"),true);
+
+function resizeCanvas(clear) {
+  const w=num("cw",1,4096), h=num("ch",1,4096);
+  if (clear) {
+    if (layers.length && !confirm("清空当前图层并新建画布？")) return;
+    generation++; layers.length=0; sel=undo=null;
+  }
+  crop=null; view.width=w; view.height=h; zoom(); refresh();
+}
+action("canvasSize",() => resizeCanvas(false));
+action("newDoc",() => resizeCanvas(true));
+function reorder(step) {
+  const i=layers.indexOf(sel), j=i+step;
+  if (!sel || sel.bg || !layers[j] || layers[j].bg) return;
+  [layers[i],layers[j]]=[layers[j],layers[i]];
+  refresh();
+}
+action("up",() => reorder(1)); action("down",() => reorder(-1));
+action("del",() => {
+  if (!sel || !confirm("删除「"+sel.name+"」？")) return;
+  const i=layers.indexOf(sel);
+  if (undo?.layer === sel) undo=null;
+  layers.splice(i,1); select(layers[i] || layers[i-1] || null);
+});
+for (const id of ["x","y"]) {
+  $(id).onchange = () => {
+    if (!sel) return;
+    const n=$(id).valueAsNumber;
+    if (Number.isSafeInteger(n)) sel[id]=n;
+    $(id).value=sel[id]; crop=null; draw();
+  };
+}
+for (const id of ["w","h"]) {
+  $(id).oninput = () => {
+    const n=$(id).valueAsNumber;
+    if (!sel || !$("lock").checked || !Number.isInteger(n) || n<1) return;
+    if (id==="w") $("h").value=Math.max(1,Math.round(n*sel.b.height/sel.b.width));
+    else $("w").value=Math.max(1,Math.round(n*sel.b.width/sel.b.height));
+  };
+}
+
+// 图层换位图时，旧位图直接作为撤销记录。原位擦除前才需要复制。
+function remember(layer,copy,position=false) {
+  let b=layer.b;
+  if (copy) {
+    b=bitmap(b.width,b.height);
+    context(b).drawImage(layer.b,0,0);
+  }
+  undo={layer,b,position,x:layer.x,y:layer.y};
+  $("undo").disabled=false;
+}
+action("undo",() => {
+  if (!undo) return;
+  const u=undo; undo=null; u.layer.b=u.b;
+  if (u.position) { u.layer.x=u.x; u.layer.y=u.y }
+  select(u.layer);
+});
+action("resize",() => {
+  if (!sel) return;
+  if (crop) throw Error("请先应用裁剪，或取消选区");
+  const w=num("w",1,4096), h=num("h",1,4096);
+  if (w===sel.b.width && h===sel.b.height) return;
+  const b=bitmap(w,h);
+  context(b).drawImage(sel.b,0,0,w,h);
+  remember(sel,false); sel.b=b; refresh();
+});
+action("cancelCrop",() => { crop=null; overlay() });
+action("applyCrop",() => {
+  if (!sel || !crop) return;
+  const {x,y,w,h}=crop, b=bitmap(w,h);
+  context(b).drawImage(sel.b,x,y,w,h,0,0,w,h);
+  remember(sel,false,true);
+  sel.b=b; sel.x+=x; sel.y+=y; crop=null; refresh();
+});
+
+function point(e) {
+  const r=view.getBoundingClientRect();
+  return {x:Math.floor((e.clientX-r.left)*view.width/r.width),
+          y:Math.floor((e.clientY-r.top)*view.height/r.height)};
+}
+function inside(l,p) {
+  return p.x>=l.x && p.y>=l.y && p.x<l.x+l.b.width && p.y<l.y+l.b.height;
+}
+function cropTo(l,a,p) {
+  const x=Math.max(0,Math.min(l.b.width-1,p.x-l.x));
+  const y=Math.max(0,Math.min(l.b.height-1,p.y-l.y));
+  const ax=a.x-l.x, ay=a.y-l.y;
+  crop={x:Math.min(ax,x),y:Math.min(ay,y),w:Math.abs(ax-x)+1,h:Math.abs(ay-y)+1};
+  overlay();
+}
+function erase(l,a,p,size) {
+  const c=context(l.b), offset=Math.floor(size/2);
+  const dx=p.x-a.x, dy=p.y-a.y, steps=Math.max(1,Math.abs(dx),Math.abs(dy));
+  for (let i=0;i<=steps;i++) {
+    c.clearRect(Math.round(a.x+dx*i/steps)-l.x-offset,
+                Math.round(a.y+dy*i/steps)-l.y-offset,size,size);
+  }
+  draw();
+}
+function cut(l,p) {
+  const tol=num("tol",0,255), c=context(l.b), w=l.b.width, h=l.b.height;
+  const image=c.getImageData(0,0,w,h), d=image.data;
+  const start=(p.y-l.y)*w+p.x-l.x, k=start*4;
+  if (!d[k+3]) return;
+  const r=d[k], g=d[k+1], b=d[k+2];
+  const queue=new Uint32Array(w*h);
+  let head=0, tail=0;
+  function visit(i) {
+    const j=i*4;
+    if (!d[j+3] || Math.abs(d[j]-r)>tol || Math.abs(d[j+1]-g)>tol || Math.abs(d[j+2]-b)>tol) return;
+    d[j+3]=0; queue[tail++]=i;
+  }
+  visit(start);
+  while (head<tail) {
+    const i=queue[head++], x=i%w;
+    if (x>0) visit(i-1);
+    if (x+1<w) visit(i+1);
+    if (i>=w) visit(i-w);
+    if (i+w<w*h) visit(i+w);
+  }
+  remember(l,true); c.putImageData(image,0,0); draw();
+}
+
+view.onpointerdown = e => {
+  if (stroke || e.button!==0) return;
+  const p=point(e);
+  try {
+    if (tool==="move") {
+      const l=[...layers].reverse().find(l => inside(l,p) &&
+        context(l.b).getImageData(p.x-l.x,p.y-l.y,1,1).data[3]);
+      if (!l) return;
+      select(l);
+    } else if (tool!=="pan" && (!sel || !inside(sel,p))) {
+      $("status").textContent="请在选中图层的范围内操作"; return;
+    }
+    if (tool==="cut") { cut(sel,p); return }
+    const size=tool==="erase" ? num("brush",1,256) : 1;
+    stroke={id:e.pointerId,mode:tool,l:sel,a:p,last:p,size,x:sel?.x,y:sel?.y,
+      cx:e.clientX,cy:e.clientY,sx:stage.scrollLeft,sy:stage.scrollTop};
+    view.setPointerCapture(e.pointerId);
+    if (tool==="erase") { remember(sel,true); erase(sel,p,p,size) }
+    if (tool==="crop") cropTo(sel,p,p);
+  } catch(err) { stroke=null; $("status").textContent=err.message }
+};
+function track(e) {
+  const s=stroke;
+  if (!s || s.id!==e.pointerId) return;
+  if (s.mode==="pan") {
+    stage.scrollLeft=s.sx+s.cx-e.clientX; stage.scrollTop=s.sy+s.cy-e.clientY;
+    return;
+  }
+  const p=point(e);
+  if (s.mode==="move") {
+    s.l.x=s.x+p.x-s.a.x; s.l.y=s.y+p.y-s.a.y;
+    $("x").value=s.l.x; $("y").value=s.l.y; draw();
+  } else if (s.mode==="crop") cropTo(s.l,s.a,p);
+  else erase(s.l,s.last,p,s.size);
+  s.last=p;
+}
+view.onpointermove=track;
+view.onpointerup=e => { if (stroke?.id===e.pointerId) { track(e); stroke=null } };
+view.onlostpointercapture=view.onpointercancel=e => {
+  if (stroke?.id===e.pointerId) stroke=null;
+};
+
+action("export",async () => {
+  const ext=$("format").value, mime="image/"+ext;
+  const out=bitmap(view.width,view.height), c=context(out);
+  compose(c);
+  if (ext==="jpeg") {
+    c.globalCompositeOperation="destination-over"; c.fillStyle="#fff";
+    c.fillRect(0,0,out.width,out.height);
+  }
+  const blob=await new Promise(resolve => out.toBlob(resolve,mime,.95));
+  if (!blob || blob.type!==mime) throw Error("当前浏览器无法导出此格式，请选择 PNG");
+  const a=document.createElement("a"), url=URL.createObjectURL(blob);
+  a.href=url; a.download=`角色贴图-${out.width}x${out.height}.${ext==="jpeg"?"jpg":ext}`;
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url),60000);
+});
+const sidebar = document.querySelector("aside");
+const layerPanel = $("list").closest("section");
+const propertyPanel = $("resize").closest("section");
+const canvasPanel = sidebar.querySelector("details");
+const toolPanel = $("options");
+
+layerPanel.dataset.panel = "layers";
+propertyPanel.dataset.panel = "properties";
+canvasPanel.dataset.panel = "canvas";
+toolPanel.dataset.panel = "tools";
+
+// 图层页先显示图片。层级调整和删除放在选中图片的属性里。
+layerPanel.querySelector("h2").after($("list"));
+propertyPanel.append($("up").parentElement);
+
+// 导入背景会修改画布尺寸，所以入口放在画布设置里。
+const bgRow = document.createElement("div");
+bgRow.className = "row";
+bgRow.append($("addBg"));
+canvasPanel.append(bgRow);
+
+// 替换复用现有图层，保持尺寸、位置、层级和背景身份。
+const replaceRow = document.createElement("div");
+replaceRow.className = "row";
+
+const replaceButton = document.createElement("button");
+replaceButton.textContent = "替换图片";
+const replaceInput = document.createElement("input");
+replaceInput.type = "file";
+replaceInput.accept = "image/*";
+replaceInput.hidden = true;
+
+replaceRow.append(replaceButton, replaceInput);
+propertyPanel.querySelector("h2").after(replaceRow);
+
+let replaceTarget = null;
+let replaceRequest = 0;
+
+replaceButton.onclick = () => {
+  if (!sel) return;
+  replaceTarget = sel;
+  replaceInput.click();
+};
+
+replaceInput.onchange = async () => {
+  const file = replaceInput.files[0];
+  replaceInput.value = "";
+  const target = replaceTarget;
+  if (!file || !target) return;
+
+  const version = generation;
+  const request = ++replaceRequest;
+
+  try {
+    const img = await load(file);
+    if (version !== generation || request !== replaceRequest || !layers.includes(target)) return;
+
+    const b = bitmap(target.b.width, target.b.height);
+    context(b).drawImage(img, 0, 0, b.width, b.height);
+
+    remember(target, false);
+    // 保留原图层名称，便于反复替换「头发」「衣服」等部件。
+    target.b = b;
+    select(target);
+    $("status").textContent =
+      `已替换为 ${file.name} · ${b.width} × ${b.height} px · 坐标 (${target.x}, ${target.y})`;
+  } catch (error) {
+    $("status").textContent = error.message;
+  }
+};
+
+const mobile = matchMedia(
+  "(max-width: 760px), (max-height: 520px) and (pointer: coarse)"
+);
+const tabs = document.createElement("nav");
+tabs.className = "mobile-tabs";
+tabs.setAttribute("aria-label", "编辑面板");
+sidebar.prepend(tabs);
+
+let currentPanel = "layers";
+const tabButtons = new Map();
+
+function showPanel(name) {
+  if (name === "tools" && toolPanel.hidden) name = "layers";
+  currentPanel = name;
+
+  for (const panel of [layerPanel, propertyPanel, canvasPanel, toolPanel]) {
+    panel.classList.toggle("current-panel", panel.dataset.panel === name);
+  }
+  for (const [id, button] of tabButtons) {
+    button.classList.toggle("on", id === name);
+    button.setAttribute("aria-pressed", String(id === name));
+  }
+  tabButtons.get("tools").hidden = toolPanel.hidden;
+  if (mobile.matches && name === "canvas") canvasPanel.open = true;
+  sidebar.scrollTop = 0;
+}
+
+for (const [id, label] of [
+  ["layers", "图层"], ["properties", "属性"], ["canvas", "画布"], ["tools", "工具"]
+]) {
+  const button = document.createElement("button");
+  button.textContent = label;
+  button.onclick = () => showPanel(id);
+  tabButtons.set(id, button);
+  tabs.append(button);
+}
+
+// 工具切换时只展开当前工具的设置。
+for (const button of document.querySelectorAll("[data-tool]")) {
+  button.onclick = () => {
+    setTool(button.dataset.tool);
+    showPanel(toolPanel.hidden ? "layers" : "tools");
+  };
+}
+
+function renderLayerCards() {
+  const list = $("list");
+  list.replaceChildren();
+
+  for (const layer of [...layers].reverse()) {
+    const button = document.createElement("button");
+    button.className = "layer-card";
+    button.classList.toggle("on", layer === sel);
+    button.setAttribute("aria-pressed", String(layer === sel));
+    button.onclick = () => select(layer);
+
+    const frame = document.createElement("span");
+    frame.className = "layer-thumb";
+    const ratio = Math.min(60 / layer.b.width, 60 / layer.b.height);
+    const thumb = bitmap(
+      Math.max(1, Math.round(layer.b.width * ratio)),
+      Math.max(1, Math.round(layer.b.height * ratio))
+    );
+    context(thumb).drawImage(layer.b, 0, 0, thumb.width, thumb.height);
+    frame.append(thumb);
+
+    const label = document.createElement("span");
+    label.className = "layer-name";
+    label.textContent = (layer.bg ? "背景 · " : "") + layer.name;
+    button.title = `${label.textContent} · ${layer.b.width} × ${layer.b.height}`;
+    button.append(frame, label);
+    list.append(button);
+  }
+
+  replaceButton.disabled = !sel;
+}
+
+// 沿用原有属性刷新与撤销逻辑，同时更新缩略图。
+// 保留图层列表滚动位置，避免选中靠后的图层时跳回开头。
+const refreshProperties = refresh;
+refresh = function () {
+  const list = $("list");
+  const left = list.scrollLeft, top = list.scrollTop;
+  refreshProperties();
+  renderLayerCards();
+  list.scrollLeft = left;
+  list.scrollTop = top;
+};
+
+// 擦除时只在笔画完成后刷新缩略图，避免手指拖动期间重复绘制列表。
+function updateThumbnails() {
+  const list = $("list");
+  const left = list.scrollLeft, top = list.scrollTop;
+  renderLayerCards();
+  list.scrollLeft = left;
+  list.scrollTop = top;
+}
+view.addEventListener("pointerup", () => {
+  if (tool === "erase" || tool === "cut") updateThumbnails();
+});
+view.addEventListener("pointercancel", () => {
+  if (tool === "erase") updateThumbnails();
+});
+
+mobile.addEventListener("change", () => showPanel(currentPanel));
+setTool("move");
+showPanel("layers");
+refresh();
+zoom();
+</script>
+<script>
+(() => {
+  "use strict";
+
+  const templateUrl =
+    "https://img.baibai.cv/f/a8P8IR/%E8%84%9A%E6%8E%8C%E9%98%B4%E5%BD%B1.png";
+
+  let template = null;
+  let loading = false;
+
+  const slots = [];
+  const addSlot = (name, mark, x, y, w, h, kind) =>
+    slots.push({ name, mark, x, y, w, h, kind });
+
+  // 两列七行。第七行直接使用 896。
+  const portraitRows = [0, 128, 256, 384, 512, 640, 896];
+  portraitRows.forEach((y, row) => {
+    [768, 896].forEach((x, col) => {
+      const id = String(row * 2 + col + 1).padStart(2, "0");
+      addSlot(`头像 ${id}`, id, x, y, 128, 128, "头像");
+    });
+  });
+
+  [
+    [0, 0],   [160, 0],   [320, 0],   [480, 0],
+    [0, 256], [160, 256], [320, 256], [480, 256],
+    [0, 512], [160, 512], [320, 512]
+  ].forEach(([x, y], index) => {
+    const id = String(index + 1).padStart(2, "0");
+    const face = index < 6 ? "正面" : "背面";
+    addSlot(`脚掌 ${id} · ${face}`, id, x, y, 160, 256, face);
+  });
+
+  addSlot("结束场景", "结束场景", 0, 768, 256, 128, "场景");
+  addSlot("头像框", "头像框", 640, 0, 128, 128, "边框");
+  addSlot("角色背景", "角色背景", 640, 128, 128, 128, "背景");
+
+  const palette = {
+    "头像": ["#e1ecdf", "#40604b"],
+    "正面": ["#f6e4d1", "#814e30"],
+    "背面": ["#dfe9f2", "#415d78"],
+    "场景": ["#eee2ef", "#705275"],
+    "边框": ["#f2eacb", "#76642f"],
+    "背景": ["#d8edeb", "#356764"]
+  };
+
+  function placeholder(slot) {
+    const b = bitmap(slot.w, slot.h);
+    const c = context(b);
+    const [fill, ink] = palette[slot.kind];
+    c.fillStyle = fill;
+    c.fillRect(0, 0, b.width, b.height);
+
+    c.strokeStyle = ink;
+    c.lineWidth = 2;
+    c.setLineDash([6, 4]);
+    c.strokeRect(5, 5, b.width - 10, b.height - 10);
+
+    const numbered = /^\d+$/.test(slot.mark);
+    c.fillStyle = ink;
+    c.textAlign = "center";
+    c.textBaseline = "middle";
+    c.font = numbered ? "bold 40px sans-serif" : "bold 21px sans-serif";
+    c.fillText(slot.mark, b.width / 2, b.height / 2 - (numbered ? 10 : 0));
+
+    if (numbered) {
+      c.font = "16px sans-serif";
+      c.fillText(slot.kind, b.width / 2, b.height / 2 + 24);
+    }
+    return b;
+  }
+
+  // 屏幕预览与导出共用 compose，固定底图在所有素材下面。
+  const normalCompose = compose;
+  compose = function (c) {
+    if (!template) {
+      normalCompose(c);
+      return;
+    }
+    c.clearRect(0, 0, view.width, view.height);
+    c.drawImage(template, 0, 0);
+    for (const layer of layers) c.drawImage(layer.b, layer.x, layer.y);
+  };
+
+  const presetButton = document.createElement("button");
+  presetButton.textContent = "StompGame 预设";
+  const header = document.querySelector("header");
+  header.querySelector(".row").prepend(presetButton);
+
+  // 窄屏时把预设入口放在「画布」面板里，顶栏留给标题和导出。
+  const compact = matchMedia("(max-width: 760px)");
+  const presetRow = document.createElement("div");
+  presetRow.className = "row";
+  $("newDoc").closest("details").append(presetRow);
+
+  function placeButton() {
+    if (compact.matches) presetRow.append(presetButton);
+    else header.querySelector(".row").prepend(presetButton);
+    presetRow.hidden = !compact.matches;
+  }
+  compact.addEventListener("change", placeButton);
+  placeButton();
+
+  function lockCanvas(locked) {
+    for (const id of ["cw", "ch", "canvasSize", "base", "color", "addBg"]) {
+      $(id).disabled = locked;
+    }
+  }
+
+  // 用原编辑器的「新建画布」退出预设，取消新建时继续保留预设。
+  const normalNew = $("newDoc").onclick;
+  $("newDoc").onclick = async function (event) {
+    const before = generation;
+    await normalNew.call(this, event);
+    if (generation !== before) {
+      template = null;
+      lockCanvas(false);
+      refresh();
+    }
+  };
+
+  function remoteImage() {
+    return new Promise((resolve, reject) => {
+      const img = new Image();
+      // 请求可导出的图片。服务器未允许跨域时，改用本地原图。
+      img.crossOrigin = "anonymous";
+      img.onload = () => resolve(img);
+      img.onerror = () => reject(Error("底图读取失败"));
+      img.src = templateUrl;
+    });
+  }
+
+  const localFile = document.createElement("input");
+  localFile.type = "file";
+  localFile.accept = "image/png";
+  localFile.hidden = true;
+  document.body.append(localFile);
+
+  const fallback = document.createElement("div");
+  fallback.className = "row";
+  fallback.hidden = true;
+  const download = document.createElement("a");
+  download.href = templateUrl;
+  download.target = "_blank";
+  download.rel = "noopener";
+  download.textContent = "打开底图原图";
+  const pick = document.createElement("button");
+  pick.textContent = "选择本地底图并创建预设";
+  pick.onclick = () => localFile.click();
+  fallback.append(download, pick);
+  $("newDoc").closest("details").append(fallback);
+
+  function install(img) {
+    const w = img.naturalWidth, h = img.naturalHeight;
+    if (w < 1024 || h < 1024) {
+      throw Error(`底图是 ${w} × ${h}，最右下头像需要至少 1024 × 1024。请检查是否选到了缩略图。`);
+    }
+    if (w > 4096 || h > 4096) {
+      throw Error(`底图是 ${w} × ${h}，超过当前编辑器的 4096 px 单边上限。`);
+    }
+
+    // 等底图加载成功再询问和切换，下载失败不会清掉当前作品。
+    if ((layers.length || template) &&
+        !confirm("载入 StompGame 预设会替换当前作品。继续吗？")) return;
+
+    const next = slots.map(slot => ({
+      name: slot.name,
+      b: placeholder(slot),
+      x: slot.x,
+      y: slot.y,
+      bg: false
+    }));
+
+    generation++;
+    bgRequest++;
+    stroke = null;
+    undo = null;
+    crop = null;
+    template = img;
+    // 前面的槽位显示在图层列表顶部。
+    layers.splice(0, layers.length, ...next.slice().reverse());
+    view.width = w;
+    view.height = h;
+    $("cw").value = w;
+    $("ch").value = h;
+    $("zoom").value = "fit";
+    $("base").value = "clear";
+    lockCanvas(true);
+    fallback.hidden = true;
+
+    setTool("move");
+    select(next[0]);
+    zoom();
+    if (typeof showPanel === "function") showPanel("layers");
+    $("status").textContent = `StompGame · ${w} × ${h} px · 已选中头像 01`;
+  }
+
+  presetButton.onclick = async () => {
+    if (loading) return;
+    loading = true;
+    presetButton.disabled = true;
+    $("status").textContent = "正在读取 StompGame 底图…";
+    const version = generation;
+    try {
+      let img;
+      try {
+        img = await remoteImage();
+      } catch {
+        if (version !== generation) return;
+        fallback.hidden = false;
+        if (typeof showPanel === "function") showPanel("canvas");
+        $("newDoc").closest("details").open = true;
+        $("status").textContent = "底图未能从网址读取。在「画布」中打开原图并保存，然后选择本地底图。";
+        return;
+      }
+      if (version === generation) install(img);
+    } catch (error) {
+      $("status").textContent = error.message;
+    } finally {
+      loading = false;
+      presetButton.disabled = false;
+    }
+  };
+
+  localFile.onchange = async () => {
+    const file = localFile.files[0];
+    localFile.value = "";
+    if (!file) return;
+    const version = generation;
+    try {
+      const img = await load(file);
+      if (version === generation) install(img);
+    } catch (error) {
+      $("status").textContent = error.message;
+    }
+  };
+})();
+</script>
+</body>
+</html>
